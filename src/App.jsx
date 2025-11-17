@@ -1,4 +1,5 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
+import * as XLSX from 'xlsx'
 import './App.css'
 
 const WEBHOOK_URL =
@@ -6,12 +7,85 @@ const WEBHOOK_URL =
 
 function App() {
   const inputId = useId()
+  const fileInputRef = useRef(null)
   const [phoneNumber, setPhoneNumber] = useState('')
   const [status, setStatus] = useState('idle')
   const [message, setMessage] = useState('')
 
   const isSending = status === 'sending'
   const isValid = phoneNumber.trim().length > 0
+  const feedbackTone =
+    status.includes('error') ? 'error' : status.includes('success') ? 'success' : 'neutral'
+
+  const parseNumbersFromText = (text) =>
+    text
+      .split(/[\n,]/g)
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+      .join(', ')
+
+  const parseNumbersFromSheet = (sheet) => {
+    const rows = XLSX.utils.sheet_to_json(sheet, { header: 1 })
+    return rows
+      .map((row) => (Array.isArray(row) ? row[0] : row))
+      .map((value) => (typeof value === 'number' ? String(value) : String(value || '').trim()))
+      .filter(Boolean)
+      .join(', ')
+  }
+
+  const handleFileSelection = async (event) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    const resetInput = () => {
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
+      }
+    }
+
+    try {
+      let importedNumbers = ''
+
+      if (file.type === 'text/plain' || /\.txt$/i.test(file.name)) {
+        const text = await file.text()
+        importedNumbers = parseNumbersFromText(text)
+      } else if (
+        file.type === 'text/csv' ||
+        /\.csv$/i.test(file.name) ||
+        /\.xlsx?$/i.test(file.name)
+      ) {
+        const buffer = await file.arrayBuffer()
+        const workbook = XLSX.read(buffer, { type: 'array' })
+        const firstSheet = workbook.SheetNames[0]
+        const sheet = workbook.Sheets[firstSheet]
+
+        if (!sheet) {
+          throw new Error('Could not find data in the uploaded file.')
+        }
+
+        importedNumbers = parseNumbersFromSheet(sheet)
+      } else {
+        throw new Error('Unsupported file type. Use .txt, .csv, or .xlsx.')
+      }
+
+      if (!importedNumbers) {
+        throw new Error('No numbers detected. Ensure one number per row or comma separated.')
+      }
+
+      setPhoneNumber(importedNumbers)
+      setStatus('import-success')
+      setMessage('Numbers imported. Review or edit before calling.')
+    } catch (error) {
+      setStatus('import-error')
+      setMessage(error instanceof Error ? error.message : 'Failed to import numbers.')
+    } finally {
+      resetInput()
+    }
+  }
+
+  const triggerFileDialog = () => {
+    fileInputRef.current?.click()
+  }
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -63,6 +137,28 @@ function App() {
           <label className="field-label" htmlFor={inputId}>
             Phone number
           </label>
+
+          <div className="import-actions">
+            <button
+              type="button"
+              className="import-button"
+              onClick={triggerFileDialog}
+            >
+              Import from file
+            </button>
+            <span className="import-hint">
+              Excel: one number per row · Text: comma separated
+            </span>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".txt,.csv,.xlsx,.xls,text/plain"
+            className="sr-only"
+            onChange={handleFileSelection}
+            tabIndex={-1}
+          />
           <div className="field-row">
             <input
               id={inputId}
@@ -75,7 +171,11 @@ function App() {
               aria-invalid={status === 'error'}
               aria-describedby="call-feedback"
             />
-            <button type="submit" disabled={!isValid || isSending}>
+            <button
+              type="submit"
+              className="call-button"
+              disabled={!isValid || isSending}
+            >
               {isSending ? 'Calling…' : 'Call'}
             </button>
           </div>
@@ -83,7 +183,7 @@ function App() {
 
         <p
           id="call-feedback"
-          className={`feedback feedback--${status}`}
+          className={`feedback feedback--${feedbackTone}`}
           role="status"
         >
           {status === 'idle' ? 'Ready when you are.' : message}
