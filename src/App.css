@@ -64,6 +64,7 @@ h1 {
 .field-row {
   display: flex;
   gap: 0.75rem;
+  flex-wrap: wrap;
 }
 
 input {
@@ -87,6 +88,7 @@ input:focus {
 
 button {
   min-width: 120px;
+  flex-shrink: 0;
   border-radius: 999px;
   border: none;
   background: linear-gradient(120deg, #8f68ff, #53f0c8);
@@ -125,4 +127,24 @@ button:disabled {
 
 .feedback--error {
   color: #ff829d;
+}
+
+@media (max-width: 540px) {
+  .app-shell {
+    padding: clamp(1.25rem, 6vw, 2rem);
+  }
+
+  .panel {
+    padding: clamp(1.5rem, 6vw, 2.25rem);
+  }
+
+  .field-row {
+    flex-direction: column;
+  }
+
+  .field-row button {
+    width: 100%;
+    min-width: 0;
+    padding: 0.9rem 1.25rem;
+  }
 }
