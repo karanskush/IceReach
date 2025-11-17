@@ -178,9 +178,15 @@ function App() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          metadata: {
-            company_name: companyName.trim(),
-            selling_point: sellingPoint.trim(),
+          conversation_config: {
+            agent: {
+              dynamic_variables: {
+                dynamic_variable_placeholders: {
+                  company_name: companyName.trim(),
+                  selling_point: sellingPoint.trim(),
+                },
+              },
+            },
           },
         }),
       })
